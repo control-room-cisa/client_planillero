@@ -19,6 +19,10 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   onCancel: () => void;
   confirmColor?: "error" | "primary" | "secondary" | "inherit";
+  /** Acción intermedia opcional (p. ej. "Solo este job") */
+  secondaryConfirmText?: string;
+  onSecondaryConfirm?: () => void;
+  secondaryConfirmColor?: "error" | "primary" | "secondary" | "inherit";
 }
 
 const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -30,7 +34,12 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
   confirmColor = "error",
+  secondaryConfirmText,
+  onSecondaryConfirm,
+  secondaryConfirmColor = "inherit",
 }) => {
+  const hasSecondary = Boolean(secondaryConfirmText && onSecondaryConfirm);
+
   return (
     <Dialog
       open={open}
@@ -50,12 +59,23 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </Box>
       </DialogTitle>
       <DialogContent>
-        <DialogContentText>{message}</DialogContentText>
+        <DialogContentText sx={{ whiteSpace: "pre-line" }}>
+          {message}
+        </DialogContentText>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
+      <DialogActions sx={{ px: 3, pb: 2, flexWrap: "wrap", gap: 1 }}>
         <Button onClick={onCancel} variant="outlined" color="inherit">
           {cancelText}
         </Button>
+        {hasSecondary && (
+          <Button
+            onClick={onSecondaryConfirm}
+            variant="outlined"
+            color={secondaryConfirmColor}
+          >
+            {secondaryConfirmText}
+          </Button>
+        )}
         <Button
           onClick={onConfirm}
           variant="contained"

@@ -50,6 +50,8 @@ const byNombreEmpresa = (a: Empresa, b: Empresa) =>
     sensitivity: "base",
   });
 
+type JobConfirmAction = "delete" | "activate" | "deactivate";
+
 const JobsManagement: React.FC = () => {
   // Estados
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -79,14 +81,54 @@ const JobsManagement: React.FC = () => {
     severity: "success",
   });
 
-  // Estado para diálogo de confirmación
+  // Estado para diálogo de confirmación (eliminar / activar / desactivar)
   const [confirmDialog, setConfirmDialog] = useState<{
     open: boolean;
+    action: JobConfirmAction | null;
     jobId: number | null;
+    jobCodigo: string | null;
+    childrenCount: number;
+    currentStatus: boolean | null;
   }>({
     open: false,
+    action: null,
     jobId: null,
+    jobCodigo: null,
+    childrenCount: 0,
+    currentStatus: null,
   });
+
+  const closeConfirmDialog = () => {
+    setConfirmDialog({
+      open: false,
+      action: null,
+      jobId: null,
+      jobCodigo: null,
+      childrenCount: 0,
+      currentStatus: null,
+    });
+  };
+
+  /** Descendientes por código jerárquico dentro del mismo grupo (excluye especiales). */
+  const getDescendants = React.useCallback(
+    (
+      parentCodigo: string,
+      mostrarEmpresaId?: number | null,
+      source: Job[] = jobs
+    ): Job[] => {
+      if (!parentCodigo) return [];
+      const prefix = `${parentCodigo}.`;
+      return source.filter(
+        (j) =>
+          Boolean(j.codigo) &&
+          j.codigo.startsWith(prefix) &&
+          !j.especial &&
+          (mostrarEmpresaId == null ||
+            j.mostrarEmpresaId === mostrarEmpresaId)
+      );
+    },
+    [jobs]
+  );
 
   // Función para mostrar notificaciones
   const showSnackbar = React.useCallback(
@@ -296,41 +338,72 @@ const JobsManagement: React.FC = () => {
     setSelectedEmpresaId(e.target.value);
   };
 
-  const handleToggleActive = async (id: number, currentStatus: boolean) => {
-    // Verificar si el job es especial
-    const job = jobs.find((j) => j.id === id);
-    if (job?.especial) {
-      showSnackbar("No se puede modificar un job especial", "error");
-      return;
-    }
+  const applyToggleActive = async (
+    targetJobs: Job[],
+    newActivo: boolean
+  ) => {
+    const ids = new Set(targetJobs.map((j) => j.id));
+    const previousById = new Map(
+      targetJobs.map((j) => [j.id, j.activo] as const)
+    );
+
+    setJobs((prevJobs) =>
+      prevJobs.map((job) =>
+        ids.has(job.id) ? { ...job, activo: newActivo } : job
+      )
+    );
 
     try {
-      // Optimistic update: actualizar el estado local inmediatamente
-      setJobs((prevJobs) =>
-        prevJobs.map((job) =>
-          job.id === id ? { ...job, activo: !currentStatus } : job
+      await Promise.all(
+        targetJobs.map((job) =>
+          JobService.update(job.id, { activo: newActivo })
         )
       );
 
-      // Llamar a la API para actualizar el estado en el servidor
-      await JobService.update(id, { activo: !currentStatus });
-
+      const label = newActivo ? "activado" : "desactivado";
       showSnackbar(
-        `Job ${!currentStatus ? "activado" : "desactivado"} exitosamente`,
+        targetJobs.length === 1
+          ? `Job ${label} exitosamente`
+          : `${targetJobs.length} jobs ${label}s exitosamente`,
         "success"
       );
     } catch (err) {
       console.error("Error al cambiar estado del job:", err);
-
-      // Revertir el cambio optimista en caso de error
       setJobs((prevJobs) =>
         prevJobs.map((job) =>
-          job.id === id ? { ...job, activo: currentStatus } : job
+          previousById.has(job.id)
+            ? { ...job, activo: previousById.get(job.id)! }
+            : job
         )
       );
-
       showSnackbar("Error al cambiar estado del job", "error");
     }
+  };
+
+  const handleToggleActive = (id: number, currentStatus: boolean) => {
+    const job = jobs.find((j) => j.id === id);
+    if (!job) return;
+    if (job.especial) {
+      showSnackbar("No se puede modificar un job especial", "error");
+      return;
+    }
+
+    const descendants = getDescendants(job.codigo, job.mostrarEmpresaId);
+    const action: JobConfirmAction = currentStatus ? "deactivate" : "activate";
+
+    if (descendants.length > 0) {
+      setConfirmDialog({
+        open: true,
+        action,
+        jobId: id,
+        jobCodigo: job.codigo,
+        childrenCount: descendants.length,
+        currentStatus,
+      });
+      return;
+    }
+
+    void applyToggleActive([job], !currentStatus);
   };
 
   const resetForm = () => {
@@ -460,39 +533,89 @@ const JobsManagement: React.FC = () => {
     }
   };
 
+  const applyDeleteJobs = async (targetJobs: Job[]) => {
+    try {
+      // Eliminar de hojas hacia raíz para evitar inconsistencias visuales
+      const ordered = [...targetJobs].sort(
+        (a, b) =>
+          (b.codigo?.split(".").length ?? 0) -
+          (a.codigo?.split(".").length ?? 0)
+      );
+      await Promise.all(ordered.map((job) => JobService.delete(job.id)));
+
+      showSnackbar(
+        targetJobs.length === 1
+          ? "Job eliminado exitosamente"
+          : `${targetJobs.length} jobs eliminados exitosamente`,
+        "success"
+      );
+      fetchJobs();
+    } catch (err) {
+      console.error("Error al eliminar job:", err);
+      showSnackbar("Error al eliminar el job", "error");
+      fetchJobs();
+    }
+  };
+
   // Abrir diálogo de confirmación para eliminar
   const handleDeleteJob = (id: number) => {
     const job = jobs.find((j) => j.id === id);
-    if (job?.especial) {
+    if (!job) return;
+    if (job.especial) {
       showSnackbar("No se puede eliminar un job especial", "error");
       return;
     }
 
+    const descendants = getDescendants(job.codigo, job.mostrarEmpresaId);
     setConfirmDialog({
       open: true,
+      action: "delete",
       jobId: id,
+      jobCodigo: job.codigo,
+      childrenCount: descendants.length,
+      currentStatus: null,
     });
   };
 
-  // Confirmar eliminación
-  const handleConfirmDelete = async () => {
-    if (!confirmDialog.jobId) return;
-
-    try {
-      await JobService.delete(confirmDialog.jobId);
-      showSnackbar("Job eliminado exitosamente", "success");
-      fetchJobs();
-      setConfirmDialog({ open: false, jobId: null });
-    } catch (err) {
-      console.error("Error al eliminar job:", err);
-      showSnackbar("Error al eliminar el job", "error");
-      setConfirmDialog({ open: false, jobId: null });
-    }
+  const resolveConfirmTargets = (includeChildren: boolean): Job[] => {
+    if (!confirmDialog.jobId) return [];
+    const job = jobs.find((j) => j.id === confirmDialog.jobId);
+    if (!job) return [];
+    if (!includeChildren || !confirmDialog.jobCodigo) return [job];
+    return [
+      job,
+      ...getDescendants(confirmDialog.jobCodigo, job.mostrarEmpresaId),
+    ];
   };
 
-  // Cancelar eliminación
-  const handleCancelDelete = () => {
-    setConfirmDialog({ open: false, jobId: null });
+  const handleConfirmWithChildren = async () => {
+    const targets = resolveConfirmTargets(true);
+    const action = confirmDialog.action;
+    closeConfirmDialog();
+    if (targets.length === 0 || !action) return;
+
+    if (action === "delete") {
+      await applyDeleteJobs(targets);
+      return;
+    }
+
+    const newActivo = action === "activate";
+    await applyToggleActive(targets, newActivo);
+  };
+
+  const handleConfirmOnlyThis = async () => {
+    const targets = resolveConfirmTargets(false);
+    const action = confirmDialog.action;
+    closeConfirmDialog();
+    if (targets.length === 0 || !action) return;
+
+    if (action === "delete") {
+      await applyDeleteJobs(targets);
+      return;
+    }
+
+    const newActivo = action === "activate";
+    await applyToggleActive(targets, newActivo);
   };
 
   const handleCloseSnackbar = () => {
@@ -520,58 +643,62 @@ const JobsManagement: React.FC = () => {
     return codigo.split(".").length - 1;
   };
 
-  // Función para ordenar jobs jerárquicamente
-  const sortJobsHierarchically = (jobs: Job[]): Job[] => {
-    // Crear una estructura de árbol y luego aplanarla
+  // Función para ordenar jobs jerárquicamente (incluye huérfanos sin padre visible)
+  const sortJobsHierarchically = (jobList: Job[]): Job[] => {
     const result: Job[] = [];
     const jobsMap = new Map<string, Job>();
+    const visited = new Set<string>();
 
-    // Crear un mapa de todos los jobs por código
-    jobs.forEach((job) => {
-      jobsMap.set(job.codigo, job);
+    jobList.forEach((job) => {
+      if (job.codigo) jobsMap.set(job.codigo, job);
     });
 
-    // Función recursiva para agregar un job y sus hijos
     const addJobAndChildren = (codigo: string) => {
       const job = jobsMap.get(codigo);
-      if (!job) return;
+      if (!job || visited.has(codigo)) return;
 
+      visited.add(codigo);
       result.push(job);
 
-      // Buscar todos los hijos directos de este job
       const children: Job[] = [];
-      jobsMap.forEach((childJob) => {
-        const parts = childJob.codigo.split(".");
-        // Es hijo directo si tiene un nivel más y su prefijo coincide
+      jobsMap.forEach((childJob, childCodigo) => {
+        const parts = childCodigo.split(".");
         if (
           parts.length === codigo.split(".").length + 1 &&
-          childJob.codigo.startsWith(codigo + ".")
+          childCodigo.startsWith(`${codigo}.`)
         ) {
           children.push(childJob);
         }
       });
 
-      // Ordenar hijos por código numérico
       children.sort((a, b) =>
         a.codigo.localeCompare(b.codigo, undefined, { numeric: true })
       );
-
-      // Agregar cada hijo y sus descendientes recursivamente
-      children.forEach((child) => {
-        addJobAndChildren(child.codigo);
-      });
+      children.forEach((child) => addJobAndChildren(child.codigo));
     };
 
-    // Primero, encontrar todos los jobs de nivel 0 (sin puntos)
-    const rootJobs = jobs
-      .filter((job) => !job.codigo.includes("."))
+    const rootJobs = jobList
+      .filter((job) => job.codigo && !job.codigo.includes("."))
       .sort((a, b) =>
         a.codigo.localeCompare(b.codigo, undefined, { numeric: true })
       );
 
-    // Agregar cada job raíz y sus descendientes
-    rootJobs.forEach((rootJob) => {
-      addJobAndChildren(rootJob.codigo);
+    rootJobs.forEach((rootJob) => addJobAndChildren(rootJob.codigo));
+
+    // Huérfanos: sin padre en este grupo; se renderizan igual, por profundidad
+    const orphans = jobList
+      .filter((job) => job.codigo && !visited.has(job.codigo))
+      .sort((a, b) => {
+        const depthDiff =
+          a.codigo.split(".").length - b.codigo.split(".").length;
+        if (depthDiff !== 0) return depthDiff;
+        return a.codigo.localeCompare(b.codigo, undefined, { numeric: true });
+      });
+
+    orphans.forEach((orphan) => {
+      if (!visited.has(orphan.codigo)) {
+        addJobAndChildren(orphan.codigo);
+      }
     });
 
     return result;
@@ -1072,15 +1199,56 @@ const JobsManagement: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Diálogo de confirmación */}
+      {/* Diálogo de confirmación (eliminar / activar / desactivar) */}
       <ConfirmDialog
         open={confirmDialog.open}
-        title="Confirmar eliminación"
-        message="¿Está seguro que desea eliminar este job?"
-        confirmText="Eliminar"
-        cancelText="Conservar"
-        onConfirm={handleConfirmDelete}
-        onCancel={handleCancelDelete}
+        title={
+          confirmDialog.action === "delete"
+            ? "Confirmar eliminación"
+            : confirmDialog.action === "deactivate"
+              ? "Confirmar desactivación"
+              : "Confirmar activación"
+        }
+        message={
+          confirmDialog.childrenCount > 0
+            ? confirmDialog.action === "delete"
+              ? `Este job tiene ${confirmDialog.childrenCount} job(s) hijo(s)/nieto(s).\n¿Desea eliminar solo este job o también todo el árbol descendiente?`
+              : confirmDialog.action === "deactivate"
+                ? `Este job tiene ${confirmDialog.childrenCount} job(s) hijo(s)/nieto(s).\n¿Desea desactivar solo este job o también todo el árbol descendiente?`
+                : `Este job tiene ${confirmDialog.childrenCount} job(s) hijo(s)/nieto(s).\n¿Desea activar solo este job o también todo el árbol descendiente?`
+            : confirmDialog.action === "delete"
+              ? "¿Está seguro que desea eliminar este job?"
+              : confirmDialog.action === "deactivate"
+                ? "¿Está seguro que desea desactivar este job?"
+                : "¿Está seguro que desea activar este job?"
+        }
+        cancelText="Cancelar"
+        secondaryConfirmText={
+          confirmDialog.childrenCount > 0 ? "Solo este" : undefined
+        }
+        onSecondaryConfirm={
+          confirmDialog.childrenCount > 0
+            ? handleConfirmOnlyThis
+            : undefined
+        }
+        confirmText={
+          confirmDialog.childrenCount > 0
+            ? "Este y sus hijos"
+            : confirmDialog.action === "delete"
+              ? "Eliminar"
+              : confirmDialog.action === "deactivate"
+                ? "Desactivar"
+                : "Activar"
+        }
+        confirmColor={
+          confirmDialog.action === "activate" ? "primary" : "error"
+        }
+        onConfirm={
+          confirmDialog.childrenCount > 0
+            ? handleConfirmWithChildren
+            : handleConfirmOnlyThis
+        }
+        onCancel={closeConfirmDialog}
       />
 
       {/* Snackbar para notificaciones */}

@@ -1018,12 +1018,11 @@ const PlanillaDetallePreviewSupervisor: React.FC<Props> = ({
         ].map((x) => x.act);
       }
 
-      const esFeriado =
-        (registro.horasFeriado && registro.horasFeriado > 0) ||
-        (entradaHM === "07:00" &&
-          salidaHM === "07:00" &&
-          !registro.esDiaLibre &&
-          horasNormalesEsperadas === 0);
+      // Solo marcar feriado cuando el registro trae horasFeriado > 0.
+      // No inferir por 07:00–07:00: en H1 el sábado usa ese horario con 0h y no es feriado.
+      const esFeriado = Boolean(
+        registro.horasFeriado && registro.horasFeriado > 0
+      );
 
       htmlContent += `
         <div class="dia-container">
