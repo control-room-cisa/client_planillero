@@ -71,6 +71,11 @@ class AuthService {
       return data;
     } catch (error) {
       console.error('Error en login:', error);
+      if (error instanceof TypeError) {
+        throw new Error(
+          'No se pudo conectar con el servidor. Revisa que el backend esté corriendo y la configuración CORS.'
+        );
+      }
       throw error;
     }
   }

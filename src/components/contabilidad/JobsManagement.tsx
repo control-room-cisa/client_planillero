@@ -44,6 +44,7 @@ import type {
 import { empresaService } from "../../services/empresaService";
 import type { Empresa } from "../../types/auth";
 import ConfirmDialog from "../common/ConfirmDialog";
+import { matchesSearch } from "../../utils/normalizeForSearch";
 
 const byNombreEmpresa = (a: Empresa, b: Empresa) =>
   (a.nombre ?? "").localeCompare(b.nombre ?? "", "es", {
@@ -624,11 +625,10 @@ const JobsManagement: React.FC = () => {
 
   // Filtrar jobs por término de búsqueda y empresa seleccionada
   const filteredJobs = jobs.filter((job) => {
-    // Filtro por término de búsqueda
-    const matchesSearchTerm =
-      job.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      job.codigo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      job.descripcion?.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearchTerm = matchesSearch(
+      [job.nombre, job.codigo, job.descripcion],
+      searchTerm,
+    );
 
     // Filtro por empresa seleccionada - usar mostrarEmpresaId como estaba originalmente
     const matchesEmpresa =

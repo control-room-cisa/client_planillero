@@ -90,10 +90,20 @@ export default function Login() {
       // Redirigir a "/" y dejar que Layout maneje la ruta según el rol
       navigate("/");
     } catch (err) {
-      const message =
+      let message =
         err instanceof Error && err.message.trim()
           ? err.message
           : LOGIN_ERROR_GENERICO;
+
+      // fetch bloqueado (CORS/red): el navegador no expone el detalle real
+      if (
+        err instanceof TypeError ||
+        /failed to fetch|networkerror|load failed/i.test(message)
+      ) {
+        message =
+          "No se pudo conectar con el servidor. Verifica que el API esté en marcha y que la URL del frontend esté permitida en CORS (localhost, 127.0.0.1 o tu IP LAN).";
+      }
+
       setError(message);
       suppressTurnstileErrorRef.current = true;
       resetTurnstile();

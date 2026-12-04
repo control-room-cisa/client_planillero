@@ -13,6 +13,7 @@ import ColaboradoresList from "./gestion-supervisor/ColaboradoresList";
 import type { LayoutOutletCtx } from "../Layout";
 import { useEmployees } from "../employeeByDepartament";
 import ModuleTitle from "../common/ModuleTitle";
+import { matchesSearch } from "../../utils/normalizeForSearch";
 
 const SupervisorManagement: React.FC = () => {
   const navigate = useNavigate();
@@ -42,16 +43,18 @@ const SupervisorManagement: React.FC = () => {
     });
   };
 
-  // Filtro
+  // Filtro (sin mayúsculas/minúsculas ni tildes)
   const filteredEmpleados = employees.filter((empleado) => {
     if (!empleado.activo) return false;
-    const q = searchTerm.toLowerCase();
-    return (
-      empleado.nombre?.toLowerCase().includes(q) ||
-      empleado.apellido?.toLowerCase().includes(q) ||
-      empleado.codigo?.toLowerCase().includes(q) ||
-      empleado.correoElectronico?.toLowerCase().includes(q) ||
-      empleado.cargo?.toLowerCase().includes(q)
+    return matchesSearch(
+      [
+        empleado.nombre,
+        empleado.apellido,
+        empleado.codigo,
+        empleado.correoElectronico,
+        empleado.cargo,
+      ],
+      searchTerm,
     );
   });
 

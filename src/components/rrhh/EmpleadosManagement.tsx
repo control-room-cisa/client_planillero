@@ -17,6 +17,7 @@ import {
   persistEmpleadosIndexSession,
   resolveEmpleadosIndexForNomina,
 } from "../../utils/nominasEmpleadosIndexSession";
+import { matchesSearch } from "../../utils/normalizeForSearch";
 import ConfirmDialog from "../common/ConfirmDialog";
 
 const EmpleadosManagement: React.FC = () => {
@@ -222,16 +223,18 @@ const EmpleadosManagement: React.FC = () => {
     setSnackbar((s) => ({ ...s, open: false }));
   };
 
-  // Filtro
+  // Filtro (sin mayúsculas/minúsculas ni tildes)
   const filteredEmpleados = empleados.filter((empleado) => {
     if (!showInactivos && !empleado.activo) return false;
-    const q = searchTerm.toLowerCase();
-    return (
-      empleado.nombre?.toLowerCase().includes(q) ||
-      empleado.apellido?.toLowerCase().includes(q) ||
-      empleado.codigo?.toLowerCase().includes(q) ||
-      empleado.correoElectronico?.toLowerCase().includes(q) ||
-      empleado.cargo?.toLowerCase().includes(q)
+    return matchesSearch(
+      [
+        empleado.nombre,
+        empleado.apellido,
+        empleado.codigo,
+        empleado.correoElectronico,
+        empleado.cargo,
+      ],
+      searchTerm,
     );
   });
 

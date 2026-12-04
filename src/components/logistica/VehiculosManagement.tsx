@@ -33,6 +33,7 @@ import VehiculoService, {
 } from "../../services/vehiculoService";
 import ConfirmDialog from "../common/ConfirmDialog";
 import ModuleTitle from "../common/ModuleTitle";
+import { matchesSearch } from "../../utils/normalizeForSearch";
 
 const ROWS_PER_PAGE = 10;
 
@@ -96,15 +97,13 @@ const VehiculosManagement: React.FC = () => {
   }, [fetchVehiculos]);
 
   const filteredVehiculos = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return vehiculos;
-    return vehiculos.filter((vehiculo) => {
-      return (
-        String(vehiculo.class).includes(q) ||
-        vehiculo.nombre?.toLowerCase().includes(q) ||
-        vehiculo.tipo?.toLowerCase().includes(q)
-      );
-    });
+    if (!searchTerm.trim()) return vehiculos;
+    return vehiculos.filter((vehiculo) =>
+      matchesSearch(
+        [vehiculo.class, vehiculo.nombre, vehiculo.tipo],
+        searchTerm,
+      ),
+    );
   }, [vehiculos, searchTerm]);
 
   useEffect(() => {

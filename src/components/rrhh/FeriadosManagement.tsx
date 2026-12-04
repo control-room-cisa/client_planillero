@@ -45,6 +45,7 @@ import type {
   TipoFeriado,
 } from "../../services/feriadoService";
 import ConfirmDialog from "../common/ConfirmDialog";
+import { matchesSearch } from "../../utils/normalizeForSearch";
 
 /** Helper: interpreta "YYYY-MM-DD" como medianoche LOCAL (evita el -1 día por UTC) */
 const parseLocalDate = (s: string): Date => {
@@ -317,16 +318,18 @@ const FeriadosManagement: React.FC = () => {
   );
 
   const filteredFeriados = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return feriadosOrdenados;
-    return feriadosOrdenados.filter((feriado) => {
-      return (
-        feriado.nombre?.toLowerCase().includes(q) ||
-        feriado.descripcion?.toLowerCase().includes(q) ||
-        feriado.fecha.includes(searchTerm.trim()) ||
-        formatAlcance(feriado).toLowerCase().includes(q)
-      );
-    });
+    if (!searchTerm.trim()) return feriadosOrdenados;
+    return feriadosOrdenados.filter((feriado) =>
+      matchesSearch(
+        [
+          feriado.nombre,
+          feriado.descripcion,
+          feriado.fecha,
+          formatAlcance(feriado),
+        ],
+        searchTerm,
+      ),
+    );
   }, [feriadosOrdenados, searchTerm]);
 
   useEffect(() => {

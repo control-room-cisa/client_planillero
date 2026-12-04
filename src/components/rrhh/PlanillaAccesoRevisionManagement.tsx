@@ -47,6 +47,7 @@ import ConfirmDialog from "../common/ConfirmDialog";
 import ModuleTitle from "../common/ModuleTitle";
 import { Roles } from "../../enums/roles";
 import { hasAnyRole, normalizeRolIds } from "../../utils/roles";
+import { matchesSearch } from "../../utils/normalizeForSearch";
 
 const PlanillaAccesoRevisionManagement: React.FC = () => {
   // Estados
@@ -420,32 +421,28 @@ const PlanillaAccesoRevisionManagement: React.FC = () => {
     setSnackbar({ ...snackbar, open: false });
   };
 
-  // Filtrar accesos por término de búsqueda
+  // Filtrar accesos por término de búsqueda (sin mayúsculas/minúsculas ni tildes)
   const filteredAccesos = accesos.filter((acceso) => {
     if (!searchTerm) return true;
 
     const supervisorNombre = acceso.supervisor
-      ? `${acceso.supervisor.nombre} ${
-          acceso.supervisor.apellido || ""
-        }`.toLowerCase()
+      ? `${acceso.supervisor.nombre} ${acceso.supervisor.apellido || ""}`
       : "";
     const empleadoNombre = acceso.empleado
-      ? `${acceso.empleado.nombre} ${
-          acceso.empleado.apellido || ""
-        }`.toLowerCase()
+      ? `${acceso.empleado.nombre} ${acceso.empleado.apellido || ""}`
       : "";
-    const supervisorCodigo = acceso.supervisor?.codigo?.toLowerCase() || "";
-    const empleadoCodigo = acceso.empleado?.codigo?.toLowerCase() || "";
 
-    const matchesSearchTerm =
-      supervisorNombre.includes(searchTerm.toLowerCase()) ||
-      empleadoNombre.includes(searchTerm.toLowerCase()) ||
-      supervisorCodigo.includes(searchTerm.toLowerCase()) ||
-      empleadoCodigo.includes(searchTerm.toLowerCase()) ||
-      acceso.supervisorId.toString().includes(searchTerm) ||
-      acceso.empleadoId.toString().includes(searchTerm);
-
-    return matchesSearchTerm;
+    return matchesSearch(
+      [
+        supervisorNombre,
+        empleadoNombre,
+        acceso.supervisor?.codigo,
+        acceso.empleado?.codigo,
+        acceso.supervisorId,
+        acceso.empleadoId,
+      ],
+      searchTerm,
+    );
   });
 
   // Función para formatear fecha

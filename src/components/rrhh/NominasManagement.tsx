@@ -57,6 +57,7 @@ import NominaFormModal from "./NominaFormModal";
 import { useAuth } from "../../hooks/useAuth";
 import { Roles } from "../../enums/roles";
 import { hasAnyRole, normalizeRolIds } from "../../utils/roles";
+import { matchesSearch } from "../../utils/normalizeForSearch";
 import {
   calcularTotalAPagarNomina,
   calcularTotalBrutoNomina,
@@ -365,17 +366,15 @@ const NominasManagement: React.FC = () => {
   const filteredNominas = useMemo(() => {
     const base = !searchTerm.trim()
       ? allNominas
-      : allNominas.filter((nomina) => {
-          const empleadoNombre = getEmpleadoNombre(
-            nomina.empleadoId,
-          ).toLowerCase();
-          const periodoNombre = (nomina.nombrePeriodoNomina || "").toLowerCase();
-          const searchLower = searchTerm.toLowerCase();
-          return (
-            empleadoNombre.includes(searchLower) ||
-            periodoNombre.includes(searchLower)
-          );
-        });
+      : allNominas.filter((nomina) =>
+          matchesSearch(
+            [
+              getEmpleadoNombre(nomina.empleadoId),
+              nomina.nombrePeriodoNomina,
+            ],
+            searchTerm,
+          ),
+        );
 
     return [...base].sort((a, b) =>
       getEmpleadoNombre(a.empleadoId).localeCompare(
