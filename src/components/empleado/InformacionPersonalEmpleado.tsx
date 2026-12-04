@@ -35,6 +35,7 @@ import EmpleadoService, {
 import RegistroDiarioService from "../../services/registroDiarioService";
 import { getImageUrl } from "../../utils/imageUtils";
 import { getTipoHorarioLabel } from "../../enums/tipoHorario";
+import { SHOW_COLABORADOR_SALDOS_VACACIONES_COMPENSATORIAS } from "../../constants/colaboradorUiFlags";
 
 function safeToNumber(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -142,25 +143,26 @@ export default function InformacionPersonalEmpleado() {
         const emp = await EmpleadoService.getById(user.id);
         setEmpleado(emp);
 
-        // Vacaciones: empleados.tiempoVacacionesHoras
-        // Compensatorio: suma del banco (BancoCompensatoriasAcumuladas), no el campo deprecado
-        try {
-          const tiempo = await RegistroDiarioService.getTiempoCompensatorio(
-            user.id,
-            { seccion: "vacaciones", page: 1, limit: 1 }
-          );
-          setVacacionesHoras(
-            safeToNumber(
-              tiempo.tiempoVacacionesHoras ?? emp.tiempoVacacionesHoras
-            )
-          );
-          setCompensatorioHoras(
-            safeToNumber(tiempo.totales?.horasAcumuladasPorJob)
-          );
-        } catch (saldoErr) {
-          console.error(saldoErr);
-          setVacacionesHoras(safeToNumber(emp.tiempoVacacionesHoras));
-          setCompensatorioHoras(null);
+        // Vacaciones / compensatorio: ocultos temporalmente en UI colaborador
+        if (SHOW_COLABORADOR_SALDOS_VACACIONES_COMPENSATORIAS) {
+          try {
+            const tiempo = await RegistroDiarioService.getTiempoCompensatorio(
+              user.id,
+              { seccion: "vacaciones", page: 1, limit: 1 }
+            );
+            setVacacionesHoras(
+              safeToNumber(
+                tiempo.tiempoVacacionesHoras ?? emp.tiempoVacacionesHoras
+              )
+            );
+            setCompensatorioHoras(
+              safeToNumber(tiempo.totales?.horasAcumuladasPorJob)
+            );
+          } catch (saldoErr) {
+            console.error(saldoErr);
+            setVacacionesHoras(safeToNumber(emp.tiempoVacacionesHoras));
+            setCompensatorioHoras(null);
+          }
         }
       } catch (e: any) {
         console.error(e);
@@ -499,33 +501,35 @@ export default function InformacionPersonalEmpleado() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent>
-            <Typography
-              color="primary"
-              variant="h6"
-              sx={{ display: "flex", alignItems: "center", gap: 1 }}
-            >
-              <EventIcon fontSize="small" />
-              Vacaciones y Tiempo Compensatorio
-            </Typography>
+        {SHOW_COLABORADOR_SALDOS_VACACIONES_COMPENSATORIAS && (
+          <Card>
+            <CardContent>
+              <Typography
+                color="primary"
+                variant="h6"
+                sx={{ display: "flex", alignItems: "center", gap: 1 }}
+              >
+                <EventIcon fontSize="small" />
+                Vacaciones y Tiempo Compensatorio
+              </Typography>
 
-            <Stack spacing={1} mt={2}>
-              <Typography>
-                <strong>Vacaciones:</strong>{" "}
-                {vacacionesHoras !== null
-                  ? `${vacacionesDias?.toFixed(2)} días (${vacacionesHoras} horas)`
-                  : "N/A"}
-              </Typography>
-              <Typography>
-                <strong>Tiempo Compensatorio:</strong>{" "}
-                {compensatorioHoras !== null
-                  ? `${compensatorioHoras} horas`
-                  : "N/A"}
-              </Typography>
-            </Stack>
-          </CardContent>
-        </Card>
+              <Stack spacing={1} mt={2}>
+                <Typography>
+                  <strong>Vacaciones:</strong>{" "}
+                  {vacacionesHoras !== null
+                    ? `${vacacionesDias?.toFixed(2)} días (${vacacionesHoras} horas)`
+                    : "N/A"}
+                </Typography>
+                <Typography>
+                  <strong>Tiempo Compensatorio:</strong>{" "}
+                  {compensatorioHoras !== null
+                    ? `${compensatorioHoras} horas`
+                    : "N/A"}
+                </Typography>
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardContent>

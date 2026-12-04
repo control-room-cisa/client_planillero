@@ -25,6 +25,13 @@ export type SolicitudEmpleado = {
   empresa: string | null;
 };
 
+export type SolicitudAprobador = {
+  id: number;
+  codigo: string | null;
+  nombre: string;
+  apellido: string | null;
+};
+
 export type SolicitudPermiso = {
   id: number;
   tipo: TipoSolicitudPermiso;
@@ -38,6 +45,7 @@ export type SolicitudPermiso = {
   createdAt: string | null;
   updatedAt: string | null;
   empleado: SolicitudEmpleado;
+  aprobadorSupervisor?: SolicitudAprobador | null;
   totalDias: number;
   primeraFecha: string | null;
   ultimaFecha: string | null;
@@ -169,11 +177,16 @@ export class SolicitudPermisoService {
   static async decidirSupervision(
     id: number,
     aprobado: boolean,
-    comentario?: string | null
+    comentario?: string | null,
+    descripcion?: string | null
   ) {
     const response = await api.patch<ApiResponse<SolicitudPermiso>>(
       `${base}/supervision/${id}/decision`,
-      { aprobado, comentario }
+      {
+        aprobado,
+        comentario,
+        ...(descripcion !== undefined ? { descripcion } : {}),
+      }
     );
     avisarCambio();
     return response.data.data;
