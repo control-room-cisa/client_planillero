@@ -14,6 +14,7 @@ import SolicitudPermisoModal, {
 } from "../solicitudes/SolicitudPermisoModal";
 import ConfirmDialog from "../common/ConfirmDialog";
 import ModuleTitle from "../common/ModuleTitle";
+import { SHOW_COLABORADOR_SALDOS_VACACIONES_COMPENSATORIAS } from "../../constants/colaboradorUiFlags";
 
 function diasVacaciones(horas: number | null): string {
   if (horas == null || Number.isNaN(Number(horas))) return "—";
@@ -61,7 +62,7 @@ export default function MisSolicitudes() {
   }, [load]);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!SHOW_COLABORADOR_SALDOS_VACACIONES_COMPENSATORIAS || !user?.id) return;
     let cancelled = false;
     RegistroDiarioService.getTiempoCompensatorio(user.id, {
       seccion: "vacaciones",
@@ -119,28 +120,30 @@ export default function MisSolicitudes() {
           mb: 1,
         }}
       >
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, minWidth: 0 }}>
-          <Card variant="outlined" sx={{ width: "fit-content" }}>
-            <CardContent sx={{ py: 0.5, px: 1.25, "&:last-child": { pb: 0.5 } }}>
-              <Typography variant="caption" color="text.secondary" lineHeight={1.1}>
-                Vacaciones
-              </Typography>
-              <Typography variant="body2" fontWeight={700} lineHeight={1.2}>
-                {diasVacaciones(vacacionesHoras)} días
-              </Typography>
-            </CardContent>
-          </Card>
-          <Card variant="outlined" sx={{ width: "fit-content" }}>
-            <CardContent sx={{ py: 0.5, px: 1.25, "&:last-child": { pb: 0.5 } }}>
-              <Typography variant="caption" color="text.secondary" lineHeight={1.1}>
-                Compensatorias
-              </Typography>
-              <Typography variant="body2" fontWeight={700} lineHeight={1.2}>
-                {horasTexto(compensatorioHoras)} h
-              </Typography>
-            </CardContent>
-          </Card>
-        </Box>
+        {SHOW_COLABORADOR_SALDOS_VACACIONES_COMPENSATORIAS && (
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, minWidth: 0 }}>
+            <Card variant="outlined" sx={{ width: "fit-content" }}>
+              <CardContent sx={{ py: 0.5, px: 1.25, "&:last-child": { pb: 0.5 } }}>
+                <Typography variant="caption" color="text.secondary" lineHeight={1.1}>
+                  Vacaciones
+                </Typography>
+                <Typography variant="body2" fontWeight={700} lineHeight={1.2}>
+                  {diasVacaciones(vacacionesHoras)} días
+                </Typography>
+              </CardContent>
+            </Card>
+            <Card variant="outlined" sx={{ width: "fit-content" }}>
+              <CardContent sx={{ py: 0.5, px: 1.25, "&:last-child": { pb: 0.5 } }}>
+                <Typography variant="caption" color="text.secondary" lineHeight={1.1}>
+                  Compensatorias
+                </Typography>
+                <Typography variant="body2" fontWeight={700} lineHeight={1.2}>
+                  {horasTexto(compensatorioHoras)} h
+                </Typography>
+              </CardContent>
+            </Card>
+          </Box>
+        )}
         <Button
           variant="contained"
           size="small"

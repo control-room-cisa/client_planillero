@@ -27,6 +27,7 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
+import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 import { DateCalendar } from "@mui/x-date-pickers/DateCalendar";
 import { PickersDay } from "@mui/x-date-pickers/PickersDay";
 import type { PickersDayProps } from "@mui/x-date-pickers/PickersDay";
@@ -46,6 +47,7 @@ import RegistroDiarioService, {
   type TiempoCompensatorioData,
 } from "../../services/registroDiarioService";
 import TiempoCompensatorioAcumulado from "../common/TiempoCompensatorioAcumulado";
+import { useAuth } from "../../hooks/useAuth";
 import {
   EstadoAprobacion,
   TIPO_LABEL,
@@ -53,6 +55,7 @@ import {
   formatFechaHora,
   nombreEmpleado,
 } from "./solicitudesUi";
+import { openReporteInasistenciaPdf } from "./reporteInasistenciaPdf";
 
 export type SolicitudModalIntent = "create" | "edit" | "view";
 export type SolicitudModalMode = "empleado" | "supervisor" | "rrhh";
@@ -149,12 +152,15 @@ export default function SolicitudPermisoModal({
   const [error, setError] = useState<string | null>(null);
   const [rechazo, setRechazo] = useState("");
   const [pidiendoRechazo, setPidiendoRechazo] = useState(false);
+  const [descripcionEditable, setDescripcionEditable] = useState("");
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [saldos, setSaldos] = useState<TiempoCompensatorioData | null>(null);
   const [saldosError, setSaldosError] = useState<string | null>(null);
   const [detalleSaldos, setDetalleSaldos] = useState(false);
   const [paso, setPaso] = useState<1 | 2>(1);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const { user } = useAuth();
 
   const editing = intent === "create" || intent === "edit";
 
@@ -163,6 +169,7 @@ export default function SolicitudPermisoModal({
     setError(null);
     setRechazo("");
     setPidiendoRechazo(false);
+    setDescripcionEditable("");
     setDiasPage(1);
     setPaso(1);
     if (intent === "create") {
@@ -181,6 +188,7 @@ export default function SolicitudPermisoModal({
       .then(async (detail) => {
         if (cancelled) return;
         setSolicitud(detail);
+        setDescripcionEditable(detail.comentario ?? "");
         if (intent === "edit") {
           const todos = await readers(mode).dias(solicitudId, 1, 60);
           if (cancelled) return;
@@ -342,7 +350,8 @@ export default function SolicitudPermisoModal({
         await SolicitudPermisoService.decidirSupervision(
           solicitudId,
           aprobado,
-          comentario
+          comentario,
+          descripcionEditable.trim() || null
         );
       } else {
         await SolicitudPermisoService.decidirRrhh(
@@ -366,6 +375,48 @@ export default function SolicitudPermisoModal({
       (mode === "rrhh" &&
         solicitud.aprobacionSupervisor === true &&
         solicitud.aprobacionRrhh === null));
+
+  const nombreSupervisorActual = [user?.nombre, user?.apellido]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
+  const nombreSupervisorDocumento = (() => {
+    const aprobador = solicitud?.aprobadorSupervisor;
+    if (aprobador) {
+      return [aprobador.nombre, aprobador.apellido].filter(Boolean).join(" ").trim();
+    }
+    return nombreSupervisorActual || "—";
+  })();
+
+  const descargarPdf = async () => {
+    if (!solicitud || !solicitudId || mode !== "supervisor") return;
+    setDescargandoPdf(true);
+    setError(null);
+    try {
+      const todos = await SolicitudPermisoService.listDiasSupervision(
+        solicitudId,
+        1,
+        60
+      );
+      openReporteInasistenciaPdf({
+        solicitud: {
+          ...solicitud,
+          comentario: descripcionEditable.trim() || solicitud.comentario,
+          totalDias: solicitud.totalDias || todos.pagination.total,
+        },
+        dias: todos.items,
+        supervisorNombre: nombreSupervisorDocumento,
+        descripcion: descripcionEditable.trim() || solicitud.comentario,
+      });
+    } catch (err) {
+      setError(
+        solicitudErrorMessage(err, "No se pudo generar el documento PDF")
+      );
+    } finally {
+      setDescargandoPdf(false);
+    }
+  };
 
   const titulo =
     intent === "create"
@@ -563,10 +614,30 @@ export default function SolicitudPermisoModal({
                   {nombreEmpleado(solicitud.empleado)}
                 </Typography>
               )}
-              <Typography>
-                {TIPO_LABEL[solicitud.tipo]}
-                {solicitud.comentario ? ` — ${solicitud.comentario}` : ""}
-              </Typography>
+              <Typography>{TIPO_LABEL[solicitud.tipo]}</Typography>
+
+              {mode === "supervisor" && puedeDecidir ? (
+                <TextField
+                  label="Descripción"
+                  value={descripcionEditable}
+                  onChange={(event) =>
+                    setDescripcionEditable(event.target.value)
+                  }
+                  multiline
+                  minRows={2}
+                  fullWidth
+                  helperText="Puede editar la descripción antes de aprobar o rechazar"
+                  inputProps={{ maxLength: 500 }}
+                />
+              ) : (
+                <Typography>
+                  Descripción:{" "}
+                  {solicitud.comentario?.trim()
+                    ? solicitud.comentario
+                    : "—"}
+                </Typography>
+              )}
+
               <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
                 <Typography variant="body2">Supervisor</Typography>
                 <EstadoAprobacion value={solicitud.aprobacionSupervisor} />
@@ -668,7 +739,7 @@ export default function SolicitudPermisoModal({
             </Box>
           )}
         </DialogContent>
-        {(editing || puedeDecidir) && (
+        {(editing || puedeDecidir || (mode === "supervisor" && solicitud)) && (
         <DialogActions
           sx={{
             flexWrap: "wrap",
@@ -682,6 +753,16 @@ export default function SolicitudPermisoModal({
             }),
           }}
         >
+          {mode === "supervisor" && solicitud && !editing && (
+            <Button
+              startIcon={<PictureAsPdfIcon />}
+              onClick={() => void descargarPdf()}
+              disabled={saving || loading || descargandoPdf}
+              sx={{ mr: "auto" }}
+            >
+              {descargandoPdf ? "Generando…" : "Imprimir PDF"}
+            </Button>
+          )}
           {editing && paso === 2 && (
             <Button
               onClick={() => {
